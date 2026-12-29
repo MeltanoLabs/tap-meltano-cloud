@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any
 import singer_sdk.typing as th
 from singer_sdk import OpenAPISchema, Stream, StreamSchema
 from singer_sdk.authenticators import BearerTokenAuthenticator
-from singer_sdk.pagination import BaseHATEOASPaginator, SinglePagePaginator
+from singer_sdk.pagination import BaseHATEOASPaginator
 from singer_sdk.streams import RESTStream
 
 from tap_meltano_cloud import openapi
@@ -55,6 +55,22 @@ class MeltanoCloudPaginator(BaseHATEOASPaginator):
         if next_url == response.url:
             return None
         return next_url
+
+
+class PipelinesPaginator(MeltanoCloudPaginator):
+    """Paginator for the pipelines endpoint, which does not always respect ``size``.
+
+    Some versions of the API return every pipeline on each page, while the ``page``
+    metadata and ``next`` links keep advancing. Following them would emit the same
+    pipelines repeatedly, so stop when a page holds more pipelines than its size.
+    See https://github.com/MeltanoLabs/tap-meltano-cloud/issues/1
+    """
+
+    @override
+    def has_more(self, response: requests.Response) -> bool:
+        data = response.json()
+        pipelines = data.get("_embedded", {}).get("pipelines", [])
+        return len(pipelines) <= data.get("page", {}).get("size", len(pipelines))
 
 
 class MeltanoCloudStream(RESTStream[Any]):
@@ -212,14 +228,8 @@ class PipelinesMixin(Stream):
     schema = PipelineSchema(OPENAPI_SCHEMA, key="PipelineResource")
 
     def get_new_paginator(self) -> BaseAPIPaginator | None:
-        """Return a single-page paginator.
-
-        This endpoint ignores paging parameters and returns every pipeline on each
-        page, while its ``page`` metadata and ``next`` links keep advancing. Following
-        them would emit the same pipelines repeatedly.
-        See https://github.com/MeltanoLabs/tap-meltano-cloud/issues/1
-        """
-        return SinglePagePaginator()
+        """Return a paginator that copes with an API that ignores ``size``."""
+        return PipelinesPaginator()
 
     @override
     def post_process(self, row: dict, context: Context | None = None) -> dict | None:
