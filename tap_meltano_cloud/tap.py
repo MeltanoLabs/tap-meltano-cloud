@@ -37,7 +37,7 @@ class TapMeltanoCloud(Tap):
             "api_url",
             th.StringType(nullable=False),
             title="API URL",
-            default="https://app.matatika.com/api",
+            default="https://app.meltano.com/api",
             description="The url for the API service",
         ),
         th.Property(

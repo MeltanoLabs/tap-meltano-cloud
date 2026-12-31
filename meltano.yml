@@ -41,7 +41,7 @@ plugins:
     - name: api_url
       label: API URL
       description: Base URL for the Meltano Cloud API.
-      value: https://app.matatika.com/api
+      value: https://app.meltano.com/api
 
   loaders:
   - name: target-jsonl
